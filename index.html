@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pixel Snake</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f5f1d8;
+      --muted: #aab78d;
+      --panel: #17241d;
+      --panel-2: #20352a;
+      --line: #3c5a43;
+      --grass: #060b09;
+      --grass-alt: #0b1711;
+      --snake: #78d84b;
+      --snake-dark: #3e9d35;
+      --food: #f05b4f;
+      --food-hi: #ffd166;
+      --shadow: rgba(0, 0, 0, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+      min-height: 100%;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 25% 15%, rgba(97, 230, 93, 0.12), transparent 19rem),
+        radial-gradient(circle at 85% 80%, rgba(240, 91, 79, 0.1), transparent 18rem),
+        linear-gradient(135deg, #010403, #08100c 56%, #020604);
+      color: var(--ink);
+      font-family: "Courier New", Consolas, monospace;
+      image-rendering: pixelated;
+    }
+
+    .shell {
+      width: min(94vw, 760px);
+      display: grid;
+      gap: 14px;
+      padding: 16px;
+    }
+
+    .hud {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      border: 3px solid var(--line);
+      background: linear-gradient(180deg, #17241d, #0e1812);
+      box-shadow:
+        0 8px 0 var(--shadow),
+        0 0 26px rgba(120, 216, 75, 0.1),
+        inset 0 0 0 3px rgba(255, 255, 255, 0.04);
+      text-transform: uppercase;
+    }
+
+    .brand {
+      font-size: clamp(22px, 4vw, 34px);
+      font-weight: 900;
+      line-height: 1;
+      text-shadow: 3px 3px 0 #0a0f0b;
+      white-space: nowrap;
+      animation: hudPulse 2.4s steps(4) infinite;
+    }
+
+    .stat {
+      min-width: 100px;
+      padding: 8px 10px;
+      border: 2px solid #5f805f;
+      background: #0f1d16;
+      font-size: 16px;
+      font-weight: 700;
+      text-align: center;
+      box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.22);
+    }
+
+    .stat:first-child {
+      justify-self: start;
+    }
+
+    .stat:last-child {
+      justify-self: end;
+    }
+
+    .board-wrap {
+      position: relative;
+      width: min(94vw, 720px);
+      aspect-ratio: 1;
+      margin: 0 auto;
+      padding: 12px;
+      border: 4px solid #5f805f;
+      background: var(--panel-2);
+      box-shadow:
+        0 12px 0 var(--shadow),
+        0 0 34px rgba(120, 216, 75, 0.12),
+        inset 0 0 0 4px rgba(0, 0, 0, 0.22);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: var(--grass);
+      border: 3px solid #0b120d;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 12px;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background:
+        radial-gradient(circle at 50% 38%, rgba(120, 216, 75, 0.14), transparent 12rem),
+        rgba(2, 5, 4, 0.82);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 120ms linear;
+    }
+
+    .overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .message {
+      width: min(86%, 430px);
+      padding: 20px;
+      border: 4px solid #d9c96f;
+      background: #16241c;
+      box-shadow: 0 8px 0 rgba(0, 0, 0, 0.45), inset 0 0 0 3px rgba(255, 255, 255, 0.05);
+      text-align: center;
+    }
+
+    .message h1 {
+      margin: 0 0 10px;
+      color: var(--food-hi);
+      font-size: clamp(28px, 6vw, 52px);
+      line-height: 0.95;
+      text-shadow: 4px 4px 0 #090f0b;
+      text-transform: uppercase;
+      animation: titleFlicker 1.8s steps(2) infinite;
+    }
+
+    .message p {
+      margin: 8px 0;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1.35;
+    }
+
+    .overlay.visible .message {
+      animation: panelDrop 280ms steps(4), panelGlow 2.2s steps(4) infinite;
+    }
+
+    .message button {
+      min-height: 44px;
+      margin-top: 12px;
+      padding: 10px 18px;
+      border: 3px solid #f5f1d8;
+      background: var(--food);
+      color: #160b09;
+      font: 900 18px/1 "Courier New", Consolas, monospace;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 5px 0 #8c332e;
+    }
+
+    .message button:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #8c332e;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 14px;
+      text-align: center;
+      text-transform: uppercase;
+    }
+
+    .key {
+      min-width: 32px;
+      padding: 4px 7px;
+      border: 2px solid var(--line);
+      background: #101d16;
+      color: var(--ink);
+      box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22);
+    }
+
+    @keyframes titleFlicker {
+      0%, 100% {
+        color: #ffd166;
+        text-shadow: 4px 4px 0 #090f0b, 0 0 12px rgba(255, 209, 102, 0.28);
+      }
+
+      50% {
+        color: #fff1a6;
+        text-shadow: 4px 4px 0 #090f0b, 0 0 22px rgba(255, 209, 102, 0.55);
+      }
+    }
+
+    @keyframes panelDrop {
+      from {
+        transform: translateY(-14px);
+      }
+
+      to {
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes panelGlow {
+      0%, 100% {
+        box-shadow: 0 8px 0 rgba(0, 0, 0, 0.45), 0 0 18px rgba(217, 201, 111, 0.18), inset 0 0 0 3px rgba(255, 255, 255, 0.05);
+      }
+
+      50% {
+        box-shadow: 0 8px 0 rgba(0, 0, 0, 0.45), 0 0 30px rgba(217, 201, 111, 0.28), inset 0 0 0 3px rgba(255, 255, 255, 0.05);
+      }
+    }
+
+    @keyframes hudPulse {
+      0%, 100% {
+        color: #f5f1d8;
+      }
+
+      50% {
+        color: #a4ff73;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .shell {
+        gap: 10px;
+        padding: 10px;
+      }
+
+      .hud {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .brand {
+        grid-column: 1 / -1;
+        grid-row: 1;
+        text-align: center;
+      }
+
+      .stat {
+        width: 100%;
+        min-width: 0;
+      }
+
+      .board-wrap {
+        padding: 8px;
+      }
+
+      .overlay {
+        inset: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell" aria-label="Pixel Snake game">
+    <section class="hud" aria-label="Game status">
+      <div class="stat">Score <span id="score">0</span></div>
+      <div class="brand">Pixel Snake</div>
+      <div class="stat">Best <span id="best">0</span></div>
+    </section>
+
+    <section class="board-wrap">
+      <canvas id="game" width="640" height="640" aria-label="Snake game board"></canvas>
+      <div id="overlay" class="overlay visible">
+        <div class="message">
+          <h1 id="overlayTitle">Snake</h1>
+          <p id="overlayText">Press an arrow key to start.</p>
+          <button id="restart" type="button">Start</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="controls" aria-label="Controls">
+      <span class="key">↑</span>
+      <span class="key">←</span>
+      <span class="key">↓</span>
+      <span class="key">→</span>
+      <span>Move</span>
+    </section>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const overlay = document.getElementById("overlay");
+    const overlayTitle = document.getElementById("overlayTitle");
+    const overlayText = document.getElementById("overlayText");
+    const restartButton = document.getElementById("restart");
+
+    const gridSize = 20;
+    const tile = canvas.width / gridSize;
+    const startSnake = [
+      { x: 9, y: 10 },
+      { x: 8, y: 10 },
+      { x: 7, y: 10 }
+    ];
+    const directions = {
+      ArrowUp: { x: 0, y: -1 },
+      ArrowDown: { x: 0, y: 1 },
+      ArrowLeft: { x: -1, y: 0 },
+      ArrowRight: { x: 1, y: 0 }
+    };
+
+    let snake;
+    let food;
+    let direction;
+    let nextDirection;
+    let score;
+    let best;
+    let running;
+    let gameOver;
+    let lastStep;
+    let speed;
+    let animationFrame;
+    let particles;
+    let trail;
+    let lastTime;
+
+    try {
+      best = Number(localStorage.getItem("pixelSnakeBest")) || 0;
+    } catch {
+      best = 0;
+    }
+    bestEl.textContent = best;
+
+    function reset(showIntro = false) {
+      snake = startSnake.map((segment) => ({ ...segment }));
+      direction = { x: 1, y: 0 };
+      nextDirection = { x: 1, y: 0 };
+      score = 0;
+      running = false;
+      gameOver = false;
+      lastStep = 0;
+      speed = 120;
+      particles = [];
+      trail = [];
+      scoreEl.textContent = score;
+      food = placeFood();
+      draw();
+      if (showIntro) {
+        showOverlay("Snake", "Press an arrow key to start.", "Start");
+      } else {
+        hideOverlay();
+      }
+    }
+
+    function placeFood() {
+      let spot;
+      do {
+        spot = {
+          x: Math.floor(Math.random() * gridSize),
+          y: Math.floor(Math.random() * gridSize)
+        };
+      } while (snake.some((segment) => segment.x === spot.x && segment.y === spot.y));
+      return spot;
+    }
+
+    function showOverlay(title, text, buttonText) {
+      overlayTitle.textContent = title;
+      overlayText.textContent = text;
+      restartButton.textContent = buttonText;
+      overlay.classList.add("visible");
+    }
+
+    function hideOverlay() {
+      overlay.classList.remove("visible");
+    }
+
+    function start() {
+      if (gameOver) {
+        reset();
+      }
+      running = true;
+      gameOver = false;
+      hideOverlay();
+      lastStep = performance.now();
+    }
+
+    function loop(time) {
+      const delta = Math.min(34, time - (lastTime || time));
+      lastTime = time;
+
+      if (running && time - lastStep >= speed) {
+        step();
+        lastStep = time;
+      }
+
+      updateParticles(delta);
+      draw();
+      animationFrame = requestAnimationFrame(loop);
+    }
+
+    function step() {
+      direction = nextDirection;
+      const head = snake[0];
+      const nextHead = {
+        x: head.x + direction.x,
+        y: head.y + direction.y
+      };
+
+      const hitsWall = nextHead.x < 0 || nextHead.x >= gridSize || nextHead.y < 0 || nextHead.y >= gridSize;
+      const hitsSelf = snake.some((segment) => segment.x === nextHead.x && segment.y === nextHead.y);
+
+      if (hitsWall || hitsSelf) {
+        endGame();
+        return;
+      }
+
+      trail.push({
+        x: head.x,
+        y: head.y,
+        life: 1
+      });
+      if (trail.length > 18) {
+        trail.shift();
+      }
+
+      snake.unshift(nextHead);
+
+      if (nextHead.x === food.x && nextHead.y === food.y) {
+        score += 10;
+        scoreEl.textContent = score;
+        speed = Math.max(70, speed - 3);
+        spawnFoodSpark(food);
+        food = placeFood();
+      } else {
+        snake.pop();
+      }
+    }
+
+    function spawnFoodSpark(position) {
+      const centerX = position.x * tile + tile / 2;
+      const centerY = position.y * tile + tile / 2;
+
+      for (let i = 0; i < 12; i += 1) {
+        const angle = (Math.PI * 2 * i) / 12;
+        const speedValue = 1.4 + Math.random() * 1.8;
+        particles.push({
+          x: centerX,
+          y: centerY,
+          vx: Math.cos(angle) * speedValue,
+          vy: Math.sin(angle) * speedValue,
+          life: 420 + Math.random() * 180,
+          maxLife: 600,
+          size: 4,
+          color: i % 2 === 0 ? "#ffd166" : "#f05b4f"
+        });
+      }
+    }
+
+    function spawnGameOverBurst(position) {
+      const centerX = position.x * tile + tile / 2;
+      const centerY = position.y * tile + tile / 2;
+
+      for (let i = 0; i < 48; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const speedValue = 1.2 + Math.random() * 4.2;
+        particles.push({
+          x: centerX,
+          y: centerY,
+          vx: Math.cos(angle) * speedValue,
+          vy: Math.sin(angle) * speedValue,
+          life: 700 + Math.random() * 500,
+          maxLife: 1200,
+          size: 4 + Math.floor(Math.random() * 3),
+          color: i % 3 === 0 ? "#ffd166" : i % 3 === 1 ? "#78d84b" : "#f05b4f"
+        });
+      }
+    }
+
+    function updateParticles(delta) {
+      for (const bit of particles) {
+        bit.x += bit.vx * (delta / 16);
+        bit.y += bit.vy * (delta / 16);
+        bit.vy += 0.045 * (delta / 16);
+        bit.life -= delta;
+      }
+
+      particles = particles.filter((bit) => bit.life > 0);
+
+      for (const glow of trail) {
+        glow.life -= 0.04 * (delta / 16);
+      }
+      trail = trail.filter((glow) => glow.life > 0);
+    }
+
+    function endGame() {
+      running = false;
+      gameOver = true;
+      if (score > best) {
+        best = score;
+        bestEl.textContent = best;
+        try {
+          localStorage.setItem("pixelSnakeBest", String(best));
+        } catch {
+          // Best score persistence is optional when localStorage is unavailable.
+        }
+      }
+      spawnGameOverBurst(snake[0]);
+      draw();
+      showOverlay("Game Over", `Score ${score}. Press an arrow key to play again.`, "Restart");
+    }
+
+    function draw() {
+      drawBoard();
+      drawTrail();
+      drawFood(food);
+      snake.forEach((segment, index) => drawSnakeSegment(segment, index));
+      drawParticles();
+    }
+
+    function drawBoard() {
+      ctx.fillStyle = "#050806";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let y = 0; y < gridSize; y += 1) {
+        for (let x = 0; x < gridSize; x += 1) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? "#07100b" : "#0b1711";
+          ctx.fillRect(x * tile, y * tile, tile, tile);
+
+          if ((x * 7 + y * 11) % 17 === 0) {
+            ctx.fillStyle = "rgba(92, 126, 75, 0.18)";
+            ctx.fillRect(x * tile + 5, y * tile + 18, 8, 4);
+            ctx.fillRect(x * tile + 18, y * tile + 9, 4, 7);
+          }
+        }
+      }
+
+      ctx.strokeStyle = "rgba(216, 201, 111, 0.12)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= gridSize; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(i * tile, 0);
+        ctx.lineTo(i * tile, canvas.height);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i * tile);
+        ctx.lineTo(canvas.width, i * tile);
+        ctx.stroke();
+      }
+    }
+
+    function drawTrail() {
+      for (const glow of trail) {
+        const alpha = Math.max(0, glow.life);
+        const x = glow.x * tile;
+        const y = glow.y * tile;
+
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.55;
+        ctx.shadowColor = "#78d84b";
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = "#78d84b";
+        ctx.fillRect(x + 7, y + 7, tile - 14, tile - 14);
+        ctx.restore();
+      }
+    }
+
+    function drawSnakeSegment(segment, index) {
+      const x = segment.x * tile;
+      const y = segment.y * tile;
+      const isHead = index === 0;
+      const inset = isHead ? 3 : 5;
+
+      ctx.save();
+      ctx.shadowColor = isHead ? "#9cf060" : "#78d84b";
+      ctx.shadowBlur = isHead ? 22 : 12;
+      ctx.fillStyle = isHead ? "#9cf060" : "#78d84b";
+      ctx.fillRect(x + inset, y + inset, tile - inset * 2, tile - inset * 2);
+      ctx.restore();
+
+      ctx.fillStyle = "#3e9d35";
+      ctx.fillRect(x + inset, y + tile - inset - 6, tile - inset * 2, 6);
+      ctx.fillRect(x + tile - inset - 6, y + inset, 6, tile - inset * 2);
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.26)";
+      ctx.fillRect(x + inset + 4, y + inset + 4, tile - inset * 2 - 10, 4);
+
+      if (isHead) {
+        const eyeSize = 4;
+        const leftEye = { x: x + 9, y: y + 10 };
+        const rightEye = { x: x + 19, y: y + 10 };
+        const eyeOffset = {
+          x: direction.x * 4,
+          y: direction.y * 4
+        };
+
+        ctx.fillStyle = "#10160f";
+        ctx.fillRect(leftEye.x + eyeOffset.x, leftEye.y + eyeOffset.y, eyeSize, eyeSize);
+        ctx.fillRect(rightEye.x + eyeOffset.x, rightEye.y + eyeOffset.y, eyeSize, eyeSize);
+      }
+    }
+
+    function drawFood(position) {
+      const x = position.x * tile;
+      const y = position.y * tile;
+
+      ctx.save();
+      ctx.shadowColor = "#f05b4f";
+      ctx.shadowBlur = 20;
+      ctx.fillStyle = "#8f2f35";
+      ctx.fillRect(x + 8, y + 9, tile - 14, tile - 13);
+      ctx.fillStyle = "#f05b4f";
+      ctx.fillRect(x + 7, y + 7, tile - 14, tile - 14);
+      ctx.restore();
+      ctx.fillStyle = "#ff8c6b";
+      ctx.fillRect(x + 11, y + 10, 8, 6);
+      ctx.fillStyle = "#ffd166";
+      ctx.fillRect(x + 18, y + 4, 5, 5);
+      ctx.fillStyle = "#4e9d55";
+      ctx.fillRect(x + 22, y + 2, 7, 4);
+    }
+
+    function drawParticles() {
+      for (const bit of particles) {
+        const alpha = Math.max(0, bit.life / bit.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.shadowColor = bit.color;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = bit.color;
+        ctx.fillRect(Math.round(bit.x), Math.round(bit.y), bit.size, bit.size);
+        ctx.restore();
+      }
+    }
+
+    function changeDirection(key) {
+      const chosen = directions[key];
+      if (!chosen) {
+        return;
+      }
+
+      if (gameOver) {
+        reset();
+      }
+
+      const reversing = chosen.x + direction.x === 0 && chosen.y + direction.y === 0;
+      if (!reversing) {
+        nextDirection = chosen;
+      }
+
+      if (!running) {
+        start();
+      }
+    }
+
+    window.addEventListener("keydown", (event) => {
+      if (event.key in directions) {
+        event.preventDefault();
+        changeDirection(event.key);
+      }
+    });
+
+    restartButton.addEventListener("click", () => {
+      reset();
+      start();
+    });
+
+    reset(true);
+    animationFrame = requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
